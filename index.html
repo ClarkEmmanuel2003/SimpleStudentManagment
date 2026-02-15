@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Student Management</title>
+  <style>
+    body { font-family:sans-serif; padding:20px; background:#f0f2f5; }
+    input,button{ padding:8px; margin:5px; font-size:14px; }
+    button{ cursor:pointer; border:none; border-radius:5px; background:#4CAF50; color:white; }
+    table{ border-collapse:collapse; width:100%; margin-top:20px; background:white; }
+    th,td{ border:1px solid #000; padding:8px; text-align:center; }
+    tr:nth-child(even){ background:#f9f9f9; }
+    p#errorMsg{ color:red; font-size:14px; }
+  </style>
+</head>
+<body>
+
+<h2>Student Management</h2>
+
+<form id="studentForm">
+  <input id="student_id" placeholder="Student ID" required>
+  <input id="full_name" placeholder="Full Name" required>
+  <input id="course" placeholder="Course" required>
+  <input id="year_level" placeholder="Year Level" required>
+  <button>Save Student</button>
+</form>
+
+<p id="errorMsg"></p>
+
+<table>
+  <thead>
+    <tr><th>ID</th><th>Student ID</th><th>Name</th><th>Course</th><th>Year</th><th>Actions</th></tr>
+  </thead>
+  <tbody id="table"></tbody>
+</table>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  (function() {
+    const supabaseUrl = "https://jzsdjibqzqejvnycmbxw.supabase.co";
+    const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp6c2RqaWJxenFlanZueWNtYnh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzExNDQ5MzEsImV4cCI6MjA4NjcyMDkzMX0._p8DwNAq0RoUSP-P2GbxHrmEtnCjiqa-9mXxrFVbTS4";
+    const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+    if(!localStorage.getItem("admin")) {
+      alert("Login first!");
+      window.location.href="login.html";
+    }
+
+    const form = document.getElementById("studentForm");
+    const table = document.getElementById("table");
+    const errorMsg = document.getElementById("errorMsg");
+    let editingId = null;
+
+    async function load() {
+      errorMsg.textContent = "";
+      const { data, error } = await supabaseClient.from("students").select("*").order("id", {ascending: false});
+      
+      if(error) {
+        console.error("Load error:", error);
+        errorMsg.textContent = "Error loading students: " + (error.message || error.details || JSON.stringify(error));
+        return;
+      }
+      
+      console.log("Students loaded:", data);
+      table.innerHTML = "";
+      if(data && data.length > 0) {
+        data.forEach(s => {
+          table.innerHTML += `
+            <tr>
+              <td>${s.id}</td>
+              <td>${s.student_id}</td>
+              <td>${s.full_name}</td>
+              <td>${s.course}</td>
+              <td>${s.year_level}</td>
+              <td>
+                <button onclick="window.editStudent(${s.id})">Edit</button>
+                <button onclick="window.deleteStudent(${s.id})">Delete</button>
+              </td>
+            </tr>`;
+        });
+      }
+    }
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const student = {
+        student_id: document.getElementById("student_id").value,
+        full_name: document.getElementById("full_name").value,
+        course: document.getElementById("course").value,
+        year_level: document.getElementById("year_level").value
+      };
+      
+      try {
+        let res;
+        if(editingId) {
+          console.log("Updating student:", editingId, student);
+          res = await supabaseClient.from("students").update(student).eq("id", editingId);
+          editingId = null;
+        } else {
+          console.log("Inserting student:", student);
+          res = await supabaseClient.from("students").insert([student]);
+        }
+        
+        console.log("Save result:", res);
+        if(res.error) {
+          console.error("Save error:", res.error);
+          errorMsg.textContent = "Error: " + (res.error.message || res.error.details || JSON.stringify(res.error));
+        } else {
+          form.reset();
+          errorMsg.textContent = "Student saved successfully!";
+          setTimeout(() => load(), 500);
+        }
+      } catch(err) {
+        errorMsg.textContent = "Connection error: " + err.message;
+        console.error("Catch error:", err);
+      }
+    };
+
+    window.deleteStudent = async id => {
+      if(confirm("Delete this student?")) {
+        try {
+          const { error } = await supabaseClient.from("students").delete().eq("id", id);
+          if(error) {
+            console.error("Delete error:", error);
+            errorMsg.textContent = "Error: " + (error.message || error.details || JSON.stringify(error));
+          } else {
+            errorMsg.textContent = "Student deleted!";
+            setTimeout(() => load(), 500);
+          }
+        } catch(err) {
+          errorMsg.textContent = "Connection error: " + err.message;
+          console.error("Catch error:", err);
+        }
+      }
+    };
+
+    window.editStudent = async id => {
+      try {
+        const { data, error } = await supabaseClient.from("students").select("*").eq("id", id).single();
+        if(error) {
+          console.error("Edit fetch error:", error);
+          errorMsg.textContent = "Error: " + (error.message || error.details || JSON.stringify(error));
+          return;
+        }
+        document.getElementById("student_id").value = data.student_id;
+        document.getElementById("full_name").value = data.full_name;
+        document.getElementById("course").value = data.course;
+        document.getElementById("year_level").value = data.year_level;
+        editingId = id;
+      } catch(err) {
+        errorMsg.textContent = "Connection error: " + err.message;
+        console.error("Catch error:", err);
+      }
+    };
+
+    load();
+  })();
+</script>
+
+</body>
+</html>
